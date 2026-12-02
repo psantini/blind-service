@@ -9,6 +9,7 @@ import { SampleBreakdown } from '@/components/leaderboard/SampleBreakdown';
 import { FuzzyReviewPanel } from '@/components/scoring/FuzzyReviewPanel';
 import { FlightProgressBar } from '@/components/tasting/FlightProgressBar';
 import { BlindCard } from '@/components/blind/BlindCard';
+import { AdventStandings } from '@/components/advent/AdventStandings';
 import { FixtureInputs } from './FixtureInputs';
 
 export default function TestFixturesPage() {
@@ -23,7 +24,14 @@ export default function TestFixturesPage() {
     { id: 'p3', discord_username: 'cask_collector', discord_avatar_url: null },
   ];
 
-  const LEADERBOARD_ENTRIES = [
+  const ADVENT_STANDINGS = [
+  { userId: 'p1', discordUsername: 'whiskeywizard', daysCompleted: 9,  total: 47, pending: 0 },
+  { userId: 'p2', discordUsername: 'bourbonbaron',  daysCompleted: 12, total: 41, pending: 2 },
+  { userId: 'p3', discordUsername: 'ryeguy',        daysCompleted: 7,  total: 33, pending: 0 },
+  { userId: 'p4', discordUsername: 'peatfreak',     daysCompleted: 0,  total: 0,  pending: 0 },
+];
+
+const LEADERBOARD_ENTRIES = [
     { profile: PLAYERS[0]!, total: 47, nose: 18, taste: 29, pending: 0 },
     { profile: PLAYERS[1]!, total: 33, nose: 12, taste: 21, pending: 1 },
     { profile: PLAYERS[2]!, total: 21, nose:  8, taste: 13, pending: 0 },
@@ -290,6 +298,15 @@ export default function TestFixturesPage() {
       {/* ── Question Inputs (client component) ────────────────────────── */}
 
       <FixtureInputs />
+
+      {/* ── Advent Standings ───────────────────────────────────────────── */}
+
+      <section id="section-advent-standings">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-smoke mb-4">Advent Standings</h2>
+        <div className="max-w-lg">
+          <AdventStandings standings={ADVENT_STANDINGS} totalDays={24} currentUserId="p2" />
+        </div>
+      </section>
 
     </div>
   );

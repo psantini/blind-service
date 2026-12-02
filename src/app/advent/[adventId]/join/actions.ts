@@ -124,10 +124,11 @@ export async function submitContributorBottles(params: {
     .eq('id', manifestRow.id);
 
   // Add contributor as blind member
-  await supabase.from('blind_members').upsert(
+  const { error: memberError } = await adminClient.from('blind_members').upsert(
     { blind_id: advent.blind_id, user_id: user.id, role: 'participant' },
     { onConflict: 'blind_id,user_id', ignoreDuplicates: true }
   );
+  if (memberError) throw memberError;
 
   // If all contributors have submitted, generate the blind automatically
   const { data: remaining } = await adminClient
@@ -153,6 +154,23 @@ async function generateAdventBlind(adventId: string) {
     .eq('advent_calendar_id', adventId);
 
   if (!assignments || assignments.length !== 24) return;
+
+  const { data: advent } = await adminClient
+    .from('advent_calendars')
+    .select('blind_id')
+    .eq('id', adventId)
+    .single();
+
+  if (!advent) throw new Error('Advent calendar not found');
+
+  // Ensure every contributor is a blind member, even if their own
+  // submission-time insert failed
+  const contributorIds = [...new Set(assignments.map(a => a.contributor_user_id))];
+  const { error: membersError } = await adminClient.from('blind_members').upsert(
+    contributorIds.map(userId => ({ blind_id: advent.blind_id, user_id: userId, role: 'participant' })),
+    { onConflict: 'blind_id,user_id', ignoreDuplicates: true }
+  );
+  if (membersError) throw membersError;
 
   // Shuffle days 1–24
   const days = Array.from({ length: 24 }, (_, i) => i + 1);

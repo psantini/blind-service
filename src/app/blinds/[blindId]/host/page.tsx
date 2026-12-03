@@ -93,7 +93,9 @@ export default async function HostDashboardPage({
     .filter((q: any) => visibleSampleSet.has(attrSampleMap[q.attribute_id]))
     .map((q: any) => q.id as string);
 
-  // All submitted answers across all samples — used for accurate live standings
+  // All submitted answers across all samples — used server-side for accurate
+  // live standings. Never pass this to the client: it includes guesses and
+  // correct values for advent days the host hasn't revealed.
   const { data: allAnswers } = qIds.length > 0
     ? await supabase
         .from('answers')
@@ -200,7 +202,6 @@ export default async function HostDashboardPage({
       <HostDashboard
         blind={blind as any}
         fuzzyAnswers={fuzzyAnswers as any ?? []}
-        allAnswers={allAnswers as any ?? []}
         ranked={ranked}
         currentUserId={user.id}
         sampleBreakdowns={sampleBreakdowns}

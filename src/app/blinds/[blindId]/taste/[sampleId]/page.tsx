@@ -249,6 +249,7 @@ export default async function TastingPage({
           Answer all questions below, then submit to {phase === 'nose' ? 'lock in your nose notes' : 'reveal and move on'}.
         </p>
         <QuestionSheet
+          userId={user.id}
           blindId={blindId}
           sampleId={sampleId}
           sampleLabel={sample.label}

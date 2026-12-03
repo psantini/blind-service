@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect, useTransition, useRef } from 'react';
+import { useState, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { saveAnswerDraft, submitSample, submitNosing, initAnswers } from '@/app/blinds/[blindId]/taste/[sampleId]/actions';
+import { submitSample, submitNosing } from '@/app/blinds/[blindId]/taste/[sampleId]/actions';
 import { Button } from '@/components/ui/Button';
 import { FreeTextQuestion } from './FreeTextQuestion';
 import { NumericQuestion } from './NumericQuestion';
@@ -10,7 +10,36 @@ import { DropdownQuestion } from './DropdownQuestion';
 import { YesNoQuestion } from './YesNoQuestion';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 
-const DRAFT_SAVE_DELAY_MS = 600;
+// Drafts live in the browser until submit, so typing makes no server calls.
+// Keyed by user so a shared device never shows one person's draft to another.
+function draftKey(userId: string, sampleId: string, phase: string) {
+  return `draft:${userId}:${sampleId}:${phase}`;
+}
+
+function readDraft(key: string): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key: string, values: Record<string, string>) {
+  try {
+    localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // Storage unavailable (private mode, quota) — the sheet still works
+  }
+}
+
+function clearDraft(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore — see writeDraft
+  }
+}
 
 interface Question {
   id: string;
@@ -32,6 +61,7 @@ interface ExistingAnswer {
 }
 
 interface QuestionSheetProps {
+  userId: string;
   blindId: string;
   sampleId: string;
   sampleLabel: string;
@@ -43,6 +73,7 @@ interface QuestionSheetProps {
 }
 
 export function QuestionSheet({
+  userId,
   blindId,
   sampleId,
   sampleLabel,
@@ -67,68 +98,49 @@ export function QuestionSheet({
     }
     return init;
   });
-  const [answerIds] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    existingAnswers.forEach(a => { init[a.question_id] = a.id; });
-    return init;
-  });
-  const initialized = useRef(false);
-  const draftTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const storageKey = draftKey(userId, sampleId, phase);
 
-  // Init answer rows exactly once, outside render via useEffect
+  // Restore after mount: localStorage isn't available during the server render
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-    const missingIds = questions.map(q => q.id).filter(id => !answerIds[id]);
-    if (missingIds.length > 0) {
-      initAnswers(missingIds).catch(console.error);
-    }
-  // answerIds intentionally omitted — snapshot at mount only
+    const draft = readDraft(storageKey);
+    if (!draft) return;
+    const questionIds = new Set(questions.map(q => q.id));
+    const restored = Object.fromEntries(
+      Object.entries(draft).filter(([qId, v]) => questionIds.has(qId) && typeof v === 'string')
+    );
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setValues(prev => ({ ...prev, ...restored }));
+  // questions are fixed for the life of the sheet
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [storageKey]);
 
   const finishedQuestion = questions.find(q => q.attribute.name === 'finished');
   const finishTypeQuestion = questions.find(q => q.attribute.name === 'finish_type');
   const finishedValue = finishedQuestion ? (values[finishedQuestion.id] ?? 'no') : null;
 
-  // Server actions are dispatched one at a time, so typed fields save after a
-  // pause rather than per keystroke — otherwise a submit queues behind every
-  // pending save. Drafts only matter if the user leaves and comes back; the
-  // submit itself sends the final values.
-  function handleChange(questionId: string, value: string, { debounce = false } = {}) {
-    setValues(prev => ({ ...prev, [questionId]: value }));
-
-    const timers = draftTimers.current;
-    clearTimeout(timers.get(questionId));
-    timers.delete(questionId);
-
-    if (debounce) {
-      timers.set(questionId, setTimeout(() => {
-        timers.delete(questionId);
-        saveAnswerDraft(questionId, value).catch(console.error);
-      }, DRAFT_SAVE_DELAY_MS));
-    } else {
-      saveAnswerDraft(questionId, value).catch(console.error);
-    }
+  function handleChange(questionId: string, value: string) {
+    setValues(prev => {
+      const next = { ...prev, [questionId]: value };
+      writeDraft(storageKey, next);
+      return next;
+    });
   }
 
   function handleSubmit() {
-    // Drop pending drafts so none land after the answers are locked
-    for (const timer of draftTimers.current.values()) clearTimeout(timer);
-    draftTimers.current.clear();
-
-    // Includes values never explicitly saved via handleChange (e.g. the
-    // boolean default 'no')
+    // Every question is sent — unanswered ones as null — so each gets a
+    // submitted answer row. Includes defaults never touched (boolean 'no').
     const finalValues = Object.fromEntries(
-      questions.filter(q => values[q.id] !== undefined).map(q => [q.id, values[q.id]!])
+      questions.map(q => [q.id, values[q.id] ?? null])
     );
 
     startTransition(async () => {
       if (phase === 'nose') {
         const result = await submitNosing(blindId, sampleId, finalValues);
+        clearDraft(storageKey);
         router.push(result.redirectTo);
       } else {
         await submitSample(blindId, sampleId, finalValues);
+        clearDraft(storageKey);
       }
     });
   }
@@ -200,20 +212,20 @@ export function QuestionSheet({
             ) : attr.input_type === 'numeric' ? (
               <NumericQuestion
                 value={value}
-                onChange={v => handleChange(q.id, v, { debounce: true })}
+                onChange={v => handleChange(q.id, v)}
                 placeholder="0"
               />
             ) : attr.input_type === 'textarea' ? (
               <FreeTextQuestion
                 value={value}
-                onChange={v => handleChange(q.id, v, { debounce: true })}
+                onChange={v => handleChange(q.id, v)}
                 placeholder="Your thoughts…"
                 multiline
               />
             ) : (
               <FreeTextQuestion
                 value={value}
-                onChange={v => handleChange(q.id, v, { debounce: true })}
+                onChange={v => handleChange(q.id, v)}
                 placeholder={attr.name === 'distillery' ? 'e.g. Buffalo Trace' : 'e.g. oloroso sherry'}
               />
             )}

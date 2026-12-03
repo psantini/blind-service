@@ -3,6 +3,9 @@ import { test, expect } from '@playwright/test';
 test.describe('UI component fixtures', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/test-fixtures');
+    // The Next.js dev indicator is fixed to the viewport and lands inside
+    // whichever section is scrolled to the bottom edge
+    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   });
 
   // ── Primitives ──────────────────────────────────────────────────────────
@@ -85,5 +88,11 @@ test.describe('UI component fixtures', () => {
 
   test('Question inputs — all types and states', async ({ page }) => {
     await expect(page.locator('#section-question-inputs')).toHaveScreenshot('question-inputs.png');
+  });
+
+  // ── Advent Standings ────────────────────────────────────────────────────
+
+  test('AdventStandings — days, pending marker and highlighted row', async ({ page }) => {
+    await expect(page.locator('#section-advent-standings')).toHaveScreenshot('advent-standings.png');
   });
 });

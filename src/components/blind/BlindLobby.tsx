@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { joinBlind } from '@/app/blinds/[blindId]/actions';
 import { BlindStatus } from '@/types';
+import { AdventStandings } from '@/components/advent/AdventStandings';
+import type { AdventStanding } from '@/lib/adventStandings';
 
 interface Member {
   user_id: string;
@@ -39,6 +41,7 @@ interface BlindLobbyProps {
   firstSampleId: string | null;
   revealedSampleIds: Set<string>;
   nosedSampleIds: Set<string>;
+  adventStandings?: AdventStanding[] | null;
 }
 
 const STATUS_BADGE: Record<BlindStatus, { label: string; variant: 'green' | 'amber' | 'grey' }> = {
@@ -47,7 +50,7 @@ const STATUS_BADGE: Record<BlindStatus, { label: string; variant: 'green' | 'amb
   complete: { label: 'Complete',  variant: 'grey'  },
 };
 
-export function BlindLobby({ blind, currentUserId, isHost, isAdventBlind = false, isMember, firstSampleId, revealedSampleIds, nosedSampleIds }: BlindLobbyProps) {
+export function BlindLobby({ blind, currentUserId, isHost, isAdventBlind = false, isMember, firstSampleId, revealedSampleIds, nosedSampleIds, adventStandings = null }: BlindLobbyProps) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const badge = STATUS_BADGE[blind.status];
@@ -121,29 +124,33 @@ export function BlindLobby({ blind, currentUserId, isHost, isAdventBlind = false
         </div>
       </div>
 
-      <div className="bg-cream rounded-xl p-5 mb-4" style={{ border: '0.5px solid #E5DDD0' }}>
-        <p className="text-xs font-semibold text-[#666] uppercase tracking-wider mb-3">
-          Members ({blind.blind_members.length})
-        </p>
-        <div className="space-y-2">
-          {blind.blind_members.map(m => (
-            <div key={m.user_id} className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full bg-[#E5DDD0] flex items-center justify-center text-xs font-bold text-[#0D0D0D] shrink-0">
-                {m.profile?.discord_username[0]?.toUpperCase()}
-              </div>
-              <span className="text-sm text-[#0D0D0D]">
-                {m.profile?.discord_username}
-                {m.user_id === currentUserId && (
-                  <span className="text-[#999] ml-1">(you)</span>
+      {adventStandings ? (
+        <AdventStandings standings={adventStandings} totalDays={samples.length} currentUserId={currentUserId} />
+      ) : (
+        <div className="bg-cream rounded-xl p-5 mb-4" style={{ border: '0.5px solid #E5DDD0' }}>
+          <p className="text-xs font-semibold text-[#666] uppercase tracking-wider mb-3">
+            Members ({blind.blind_members.length})
+          </p>
+          <div className="space-y-2">
+            {blind.blind_members.map(m => (
+              <div key={m.user_id} className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-full bg-[#E5DDD0] flex items-center justify-center text-xs font-bold text-[#0D0D0D] shrink-0">
+                  {m.profile?.discord_username[0]?.toUpperCase()}
+                </div>
+                <span className="text-sm text-[#0D0D0D]">
+                  {m.profile?.discord_username}
+                  {m.user_id === currentUserId && (
+                    <span className="text-[#999] ml-1">(you)</span>
+                  )}
+                </span>
+                {m.role === 'host' && (
+                  <Badge variant="default" className="ml-auto">host</Badge>
                 )}
-              </span>
-              {m.role === 'host' && (
-                <Badge variant="default" className="ml-auto">host</Badge>
-              )}
-            </div>
-          ))}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {samples.length > 0 && isMember && (
         <div className="bg-cream rounded-xl p-5" style={{ border: '0.5px solid #E5DDD0' }}>

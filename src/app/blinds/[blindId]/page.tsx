@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { BlindLobby } from '@/components/blind/BlindLobby';
+import { getAdventStandings } from '@/lib/adventStandings';
 
 export default async function BlindLobbyPage({
   params,
@@ -59,9 +60,11 @@ export default async function BlindLobbyPage({
   const isHost = currentMember?.role === 'host';
 
   // Advent blind hosts participate as normal tasters — don't redirect them to the host dashboard
-  const { data: adventRow } = isHost
-    ? await supabase.from('advent_calendars').select('id').eq('blind_id', blindId).maybeSingle()
-    : { data: null };
+  const { data: adventRow } = await supabase
+    .from('advent_calendars')
+    .select('id')
+    .eq('blind_id', blindId)
+    .maybeSingle();
   const isAdventBlind = !!adventRow;
 
   if (isHost && !isAdventBlind) redirect(`/blinds/${blindId}/host`);
@@ -81,6 +84,10 @@ export default async function BlindLobbyPage({
         ? supabase.from('sample_nosing_submissions').select('sample_id').eq('user_id', user.id).in('sample_id', sampleIds)
         : Promise.resolve({ data: [] }),
     ]);
+
+    const adventStandings = isAdventBlind && blind.status === 'active'
+      ? await getAdventStandings(blind.blind_members as any, sampleIds)
+      : null;
 
     const revealedIds = new Set((reveals ?? []).map((r: any) => r.sample_id as string));
     const nosedIds = new Set((nosings ?? []).map((n: any) => n.sample_id as string));
@@ -104,6 +111,7 @@ export default async function BlindLobbyPage({
           firstSampleId={nextSampleId}
           revealedSampleIds={revealedIds}
           nosedSampleIds={nosedIds}
+          adventStandings={adventStandings}
         />
       </div>
     );

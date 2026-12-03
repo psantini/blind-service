@@ -25,21 +25,15 @@ export async function scoreSampleAnswers(
   sampleId: string,
   userId: string,
 ): Promise<void> {
-  const { data: finishedAttr } = await supabase
-    .from('attributes')
-    .select('value')
-    .eq('sample_id', sampleId)
-    .eq('name', 'finished')
-    .maybeSingle();
-
-  const hostFinished = finishedAttr?.value?.trim().toLowerCase() ?? null;
-
   const { data: attrRows } = await supabase
     .from('attributes')
     .select('id, name, value, input_type, scoring_type, brackets')
     .eq('sample_id', sampleId);
 
   if (!attrRows || attrRows.length === 0) return;
+
+  const finishedAttr = attrRows.find(a => a.name === 'finished');
+  const hostFinished = finishedAttr?.value?.trim().toLowerCase() ?? null;
 
   const { data: questionRows } = await supabase
     .from('questions')

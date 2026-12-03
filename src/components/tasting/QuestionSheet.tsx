@@ -10,6 +10,8 @@ import { DropdownQuestion } from './DropdownQuestion';
 import { YesNoQuestion } from './YesNoQuestion';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 
+const DRAFT_SAVE_DELAY_MS = 600;
+
 interface Question {
   id: string;
   round: string;
@@ -71,6 +73,7 @@ export function QuestionSheet({
     return init;
   });
   const initialized = useRef(false);
+  const draftTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // Init answer rows exactly once, outside render via useEffect
   useEffect(() => {
@@ -88,26 +91,44 @@ export function QuestionSheet({
   const finishTypeQuestion = questions.find(q => q.attribute.name === 'finish_type');
   const finishedValue = finishedQuestion ? (values[finishedQuestion.id] ?? 'no') : null;
 
-  function handleChange(questionId: string, value: string) {
+  // Server actions are dispatched one at a time, so typed fields save after a
+  // pause rather than per keystroke — otherwise a submit queues behind every
+  // pending save. Drafts only matter if the user leaves and comes back; the
+  // submit itself sends the final values.
+  function handleChange(questionId: string, value: string, { debounce = false } = {}) {
     setValues(prev => ({ ...prev, [questionId]: value }));
-    saveAnswerDraft(questionId, value).catch(console.error);
+
+    const timers = draftTimers.current;
+    clearTimeout(timers.get(questionId));
+    timers.delete(questionId);
+
+    if (debounce) {
+      timers.set(questionId, setTimeout(() => {
+        timers.delete(questionId);
+        saveAnswerDraft(questionId, value).catch(console.error);
+      }, DRAFT_SAVE_DELAY_MS));
+    } else {
+      saveAnswerDraft(questionId, value).catch(console.error);
+    }
   }
 
   function handleSubmit() {
+    // Drop pending drafts so none land after the answers are locked
+    for (const timer of draftTimers.current.values()) clearTimeout(timer);
+    draftTimers.current.clear();
+
+    // Includes values never explicitly saved via handleChange (e.g. the
+    // boolean default 'no')
+    const finalValues = Object.fromEntries(
+      questions.filter(q => values[q.id] !== undefined).map(q => [q.id, values[q.id]!])
+    );
+
     startTransition(async () => {
-      // Flush all local state to DB before the RPC runs — this catches values
-      // that were pre-populated in state (e.g. boolean default 'no') but never
-      // explicitly saved via handleChange.
-      await Promise.all(
-        questions
-          .filter(q => values[q.id] !== undefined)
-          .map(q => saveAnswerDraft(q.id, values[q.id]))
-      );
       if (phase === 'nose') {
-        const result = await submitNosing(blindId, sampleId);
+        const result = await submitNosing(blindId, sampleId, finalValues);
         router.push(result.redirectTo);
       } else {
-        await submitSample(blindId, sampleId);
+        await submitSample(blindId, sampleId, finalValues);
       }
     });
   }
@@ -179,20 +200,20 @@ export function QuestionSheet({
             ) : attr.input_type === 'numeric' ? (
               <NumericQuestion
                 value={value}
-                onChange={v => handleChange(q.id, v)}
+                onChange={v => handleChange(q.id, v, { debounce: true })}
                 placeholder="0"
               />
             ) : attr.input_type === 'textarea' ? (
               <FreeTextQuestion
                 value={value}
-                onChange={v => handleChange(q.id, v)}
+                onChange={v => handleChange(q.id, v, { debounce: true })}
                 placeholder="Your thoughts…"
                 multiline
               />
             ) : (
               <FreeTextQuestion
                 value={value}
-                onChange={v => handleChange(q.id, v)}
+                onChange={v => handleChange(q.id, v, { debounce: true })}
                 placeholder={attr.name === 'distillery' ? 'e.g. Buffalo Trace' : 'e.g. oloroso sherry'}
               />
             )}

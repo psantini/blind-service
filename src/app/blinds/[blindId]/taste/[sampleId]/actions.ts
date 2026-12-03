@@ -4,6 +4,39 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { scoreSampleAnswers } from '@/lib/scoring';
 import { revalidatePath } from 'next/cache';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// Writes the sheet's final values in one upsert. Answers that are already
+// submitted are skipped: the update policy rejects them for participants
+// (which would fail the whole statement), and for hosts it would overwrite
+// a locked answer.
+async function saveAnswerValues(
+  supabase: SupabaseClient,
+  userId: string,
+  values: Record<string, string>,
+) {
+  const questionIds = Object.keys(values);
+  if (questionIds.length === 0) return;
+
+  const { data: submitted } = await supabase
+    .from('answers')
+    .select('question_id')
+    .eq('user_id', userId)
+    .in('question_id', questionIds)
+    .not('submitted_at', 'is', null);
+
+  const locked = new Set((submitted ?? []).map(a => a.question_id as string));
+  const rows = questionIds
+    .filter(qId => !locked.has(qId) && typeof values[qId] === 'string')
+    .map(qId => ({ question_id: qId, user_id: userId, value: values[qId], submitted_at: null }));
+
+  if (rows.length === 0) return;
+
+  const { error } = await supabase
+    .from('answers')
+    .upsert(rows, { onConflict: 'question_id,user_id', ignoreDuplicates: false });
+  if (error) throw error;
+}
 
 export async function initAnswers(questionIds: string[]) {
   const supabase = await createClient();
@@ -40,10 +73,16 @@ export async function saveAnswerDraft(questionId: string, value: string) {
     .is('submitted_at', null);
 }
 
-export async function submitNosing(blindId: string, sampleId: string): Promise<{ redirectTo: string }> {
+export async function submitNosing(
+  blindId: string,
+  sampleId: string,
+  values: Record<string, string>,
+): Promise<{ redirectTo: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  await saveAnswerValues(supabase, user.id, values);
 
   const { error } = await supabase.rpc('lock_and_submit_nosing', {
     p_sample_id: sampleId,
@@ -99,10 +138,12 @@ export async function submitNosing(blindId: string, sampleId: string): Promise<{
     : `/blinds/${blindId}` };
 }
 
-export async function submitSample(blindId: string, sampleId: string) {
+export async function submitSample(blindId: string, sampleId: string, values: Record<string, string>) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  await saveAnswerValues(supabase, user.id, values);
 
   const { error } = await supabase.rpc('lock_and_reveal_sample', {
     p_sample_id: sampleId,

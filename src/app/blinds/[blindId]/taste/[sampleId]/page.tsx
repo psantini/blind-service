@@ -16,62 +16,79 @@ export default async function TastingPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/');
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single();
-
-  const { data: blind } = await supabase
-    .from('blinds')
-    .select('id, name, nosing_enabled, status, round_order')
-    .eq('id', blindId)
-    .single();
+  // Independent lookups run together — this page also re-renders inside the
+  // submit response, so every sequential round trip adds to submit latency
+  const [
+    { data: profile },
+    { data: blind },
+    { data: allSamples },
+    { data: sample },
+    { data: reveal },
+    { data: sampleAttributes },
+  ] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single(),
+    supabase
+      .from('blinds')
+      .select('id, name, nosing_enabled, status, round_order')
+      .eq('id', blindId)
+      .single(),
+    supabase
+      .from('samples')
+      .select('id, label, display_order')
+      .eq('blind_id', blindId)
+      .order('display_order'),
+    supabase
+      .from('samples')
+      .select('id, label, display_order, bottle_image_url')
+      .eq('id', sampleId)
+      .single(),
+    supabase
+      .from('sample_reveals')
+      .select('id, revealed_at')
+      .eq('sample_id', sampleId)
+      .eq('user_id', user.id)
+      .single(),
+    supabase
+      .from('attributes')
+      .select('id, name, value, input_type, scoring_type, brackets')
+      .eq('sample_id', sampleId),
+  ]);
 
   if (!blind) redirect('/dashboard');
-
-  const { data: allSamples } = await supabase
-    .from('samples')
-    .select('id, label, display_order')
-    .eq('blind_id', blindId)
-    .order('display_order');
-
-  const { data: sample } = await supabase
-    .from('samples')
-    .select('id, label, display_order, bottle_image_url')
-    .eq('id', sampleId)
-    .single();
-
   if (!sample) redirect(`/blinds/${blindId}`);
-
-  const { data: reveal } = await supabase
-    .from('sample_reveals')
-    .select('id, revealed_at')
-    .eq('sample_id', sampleId)
-    .eq('user_id', user.id)
-    .single();
 
   const hasRevealed = !!reveal;
 
   const sampleIdList = allSamples?.map(s => s.id) ?? [];
+  const attrIds = sampleAttributes?.map(a => a.id) ?? [];
 
-  const { data: allReveals } = await supabase
-    .from('sample_reveals')
-    .select('sample_id')
-    .eq('user_id', user.id)
-    .in('sample_id', sampleIdList);
+  const [{ data: allReveals }, { data: allNosings }, { data: rawQuestions }] = await Promise.all([
+    supabase
+      .from('sample_reveals')
+      .select('sample_id')
+      .eq('user_id', user.id)
+      .in('sample_id', sampleIdList),
+    // Nosing submissions for progress bar and phase detection
+    blind.nosing_enabled && sampleIdList.length > 0
+      ? supabase
+          .from('sample_nosing_submissions')
+          .select('sample_id')
+          .eq('user_id', user.id)
+          .in('sample_id', sampleIdList)
+      : Promise.resolve({ data: [] as Array<{ sample_id: string }> }),
+    attrIds.length > 0
+      ? supabase
+          .from('questions')
+          .select('id, round, attribute_id')
+          .in('attribute_id', attrIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; round: string; attribute_id: string }> }),
+  ]);
 
   const revealedSampleIds = new Set((allReveals ?? []).map(r => r.sample_id));
-
-  // Fetch nosing submissions for progress bar and phase detection
-  const { data: allNosings } = blind.nosing_enabled && sampleIdList.length > 0
-    ? await supabase
-        .from('sample_nosing_submissions')
-        .select('sample_id')
-        .eq('user_id', user.id)
-        .in('sample_id', sampleIdList)
-    : { data: [] };
-
   const nosedSampleIds = new Set((allNosings ?? []).map(n => n.sample_id));
   const hasNosed = nosedSampleIds.has(sampleId);
 
@@ -80,21 +97,20 @@ export default async function TastingPage({
     .map(s => ({ ...s, display_order: s.display_order ?? 0 }));
 
   if (hasRevealed) {
-    const { data: attributes } = await supabase
-      .from('attributes')
-      .select('id, name, value, input_type, scoring_type')
-      .eq('sample_id', sampleId);
+    const attributes = sampleAttributes ?? [];
+    const questions = (rawQuestions ?? [])
+      .map(q => {
+        const attr = attributes.find(a => a.id === q.attribute_id);
+        return {
+          id: q.id,
+          round: q.round,
+          attribute: attr
+            ? { id: attr.id, name: attr.name, input_type: attr.input_type, scoring_type: attr.scoring_type }
+            : null,
+        };
+      });
 
-    const { data: questions } = await supabase
-      .from('questions')
-      .select(`
-        id,
-        round,
-        attribute:attributes!attribute_id ( id, name, input_type, scoring_type )
-      `)
-      .in('attribute_id', attributes?.map(a => a.id) ?? []);
-
-    const questionIds = questions?.map(q => q.id) ?? [];
+    const questionIds = questions.map(q => q.id);
 
     const { data: allAnswers } = questionIds.length > 0
       ? await supabase
@@ -144,26 +160,24 @@ export default async function TastingPage({
     );
   }
 
-  // Pre-reveal: fetch attributes then questions, filter by current phase
-  const { data: sampleAttributes } = await supabase
-    .from('attributes')
-    .select('id, name, input_type, scoring_type, brackets')
-    .eq('sample_id', sampleId);
-
-  const attrIds = sampleAttributes?.map(a => a.id) ?? [];
-
-  const { data: rawQuestions } = attrIds.length > 0
-    ? await supabase
-        .from('questions')
-        .select('id, round, attribute_id')
-        .in('attribute_id', attrIds)
-    : { data: [] };
-
-  const allValidQuestions = (rawQuestions ?? []).map((q: any) => ({
-    id: q.id,
-    round: q.round,
-    attribute: sampleAttributes?.find(a => a.id === q.attribute_id) ?? null,
-  })).filter((q: any) => q.attribute);
+  // Pre-reveal: build questions for the current phase. Attribute values are
+  // deliberately left out — they're the answers.
+  const allValidQuestions = (rawQuestions ?? []).map(q => {
+    const attr = sampleAttributes?.find(a => a.id === q.attribute_id);
+    return {
+      id: q.id,
+      round: q.round,
+      attribute: attr
+        ? {
+            id: attr.id,
+            name: attr.name,
+            input_type: attr.input_type,
+            scoring_type: attr.scoring_type,
+            brackets: attr.brackets,
+          }
+        : null,
+    };
+  }).filter(q => q.attribute);
 
   // Determine phase
   const hasNoseQuestions = allValidQuestions.some(q => q.round === 'nose');
@@ -174,25 +188,27 @@ export default async function TastingPage({
     ? allValidQuestions.filter(q => q.round === phase)
     : allValidQuestions;
 
-  const questionIds = validQuestions.map((q: any) => q.id);
-
-  const { data: existingAnswers } = questionIds.length > 0
-    ? await supabase
-        .from('answers')
-        .select('id, question_id, value, submitted_at')
-        .eq('user_id', user.id)
-        .in('question_id', questionIds)
-    : { data: [] };
+  const questionIds = validQuestions.map(q => q.id);
 
   const hasWhoQuestion = allValidQuestions.some(
-    (q: any) => q.attribute?.name === 'who submitted this'
+    q => q.attribute?.name === 'who submitted this'
   );
-  const { data: memberRows } = hasWhoQuestion
-    ? await supabase
-        .from('blind_members')
-        .select('profile:profiles!user_id(discord_username)')
-        .eq('blind_id', blindId)
-    : { data: [] };
+
+  const [{ data: existingAnswers }, { data: memberRows }] = await Promise.all([
+    questionIds.length > 0
+      ? supabase
+          .from('answers')
+          .select('id, question_id, value, submitted_at')
+          .eq('user_id', user.id)
+          .in('question_id', questionIds)
+      : Promise.resolve({ data: [] }),
+    hasWhoQuestion
+      ? supabase
+          .from('blind_members')
+          .select('profile:profiles!user_id(discord_username)')
+          .eq('blind_id', blindId)
+      : Promise.resolve({ data: [] }),
+  ]);
   const participants = (memberRows ?? [])
     .map((m: any) => m.profile?.discord_username as string)
     .filter(Boolean)

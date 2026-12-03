@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import { LoginButtons } from '@/components/auth/LoginButtons';
-import { redeemInvite } from './actions';
+import { AcceptInviteForm } from './AcceptInviteForm';
 
 export default async function JoinPage({
   searchParams,
@@ -68,14 +68,7 @@ export default async function JoinPage({
         <p className="text-smoke text-sm mb-8">
           You&apos;ve been invited to join <span className="text-parchment font-medium">{groupName}</span>.
         </p>
-        <form action={redeemInvite.bind(null, token)}>
-          <button
-            type="submit"
-            className="bg-amber hover:bg-amber/80 text-black font-semibold px-6 py-3 rounded-lg transition-colors"
-          >
-            Accept invitation →
-          </button>
-        </form>
+        <AcceptInviteForm token={token} />
       </div>
     </div>
   );

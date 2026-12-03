@@ -4,23 +4,49 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 
-export async function reviewFuzzyAnswer(blindId: string, answerId: string, approved: boolean) {
+// Loads the answer's exact-match points and checks the caller may review it.
+// Advent hosts also taste, so they can only review answers on samples they've
+// revealed themselves — otherwise the review would spoil that day.
+async function loadReviewableAnswer(blindId: string, answerId: string) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not authenticated');
 
-  // Look up the attribute's exact points (stored in brackets[0].points, default 3)
-  let exactPts = 3;
-  if (approved) {
-    const { data: answer } = await supabase
-      .from('answers')
-      .select(`question:questions!question_id ( attribute:attributes!attribute_id ( brackets ) )`)
-      .eq('id', answerId)
-      .single();
+  const { data: answer } = await supabase
+    .from('answers')
+    .select(`question:questions!question_id ( attribute:attributes!attribute_id ( brackets, sample:samples!sample_id ( id, blind_id ) ) )`)
+    .eq('id', answerId)
+    .single();
 
-    const brackets = (answer?.question as any)?.attribute?.brackets;
-    if (Array.isArray(brackets) && brackets.length > 0) {
-      exactPts = brackets[0].points ?? 3;
-    }
+  const attribute = (answer?.question as any)?.attribute;
+  const sample = attribute?.sample;
+  if (!sample || sample.blind_id !== blindId) throw new Error('Answer not found');
+
+  const { data: advent } = await supabase
+    .from('advent_calendars')
+    .select('id')
+    .eq('blind_id', blindId)
+    .maybeSingle();
+
+  if (advent) {
+    const { data: reveal } = await supabase
+      .from('sample_reveals')
+      .select('id')
+      .eq('sample_id', sample.id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (!reveal) throw new Error('Reveal this sample yourself before reviewing its answers');
   }
+
+  // Exact points are stored in brackets[0].points, default 3
+  const brackets = attribute.brackets;
+  const exactPts = Array.isArray(brackets) && brackets.length > 0 ? (brackets[0].points ?? 3) : 3;
+
+  return { supabase, exactPts };
+}
+
+export async function reviewFuzzyAnswer(blindId: string, answerId: string, approved: boolean) {
+  const { supabase, exactPts } = await loadReviewableAnswer(blindId, answerId);
 
   await supabase
     .from('answers')
@@ -35,21 +61,7 @@ export async function reviewFuzzyAnswer(blindId: string, answerId: string, appro
 }
 
 export async function overrideAnswer(blindId: string, answerId: string, approved: boolean) {
-  const supabase = await createClient();
-
-  let exactPts = 3;
-  if (approved) {
-    const { data: answer } = await supabase
-      .from('answers')
-      .select(`question:questions!question_id ( attribute:attributes!attribute_id ( brackets ) )`)
-      .eq('id', answerId)
-      .single();
-
-    const brackets = (answer?.question as any)?.attribute?.brackets;
-    if (Array.isArray(brackets) && brackets.length > 0) {
-      exactPts = brackets[0].points ?? 3;
-    }
-  }
+  const { supabase, exactPts } = await loadReviewableAnswer(blindId, answerId);
 
   await supabase
     .from('answers')

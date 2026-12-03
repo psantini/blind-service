@@ -4,46 +4,51 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { scoreSampleAnswers } from '@/lib/scoring';
 import { revalidatePath } from 'next/cache';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
-export async function initAnswers(questionIds: string[]) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+// Writes the sheet's final values in one upsert — one row per question, with
+// null for unanswered ones so they're submitted and score 0. Drafts live in
+// the browser until now. Answers that are already submitted are skipped: the update policy rejects them for participants
+// (which would fail the whole statement), and for hosts it would overwrite
+// a locked answer.
+async function saveAnswerValues(
+  supabase: SupabaseClient,
+  userId: string,
+  values: Record<string, string | null>,
+) {
+  const questionIds = Object.keys(values);
+  if (questionIds.length === 0) return;
 
-  await supabase
+  const { data: submitted } = await supabase
     .from('answers')
-    .upsert(
-      questionIds.map(qId => ({
-        question_id: qId,
-        user_id: user.id,
-        value: null,
-        submitted_at: null,
-      })),
-      { onConflict: 'question_id,user_id', ignoreDuplicates: true }
-    );
+    .select('question_id')
+    .eq('user_id', userId)
+    .in('question_id', questionIds)
+    .not('submitted_at', 'is', null);
+
+  const locked = new Set((submitted ?? []).map(a => a.question_id as string));
+  const rows = questionIds
+    .filter(qId => !locked.has(qId) && (typeof values[qId] === 'string' || values[qId] === null))
+    .map(qId => ({ question_id: qId, user_id: userId, value: values[qId], submitted_at: null }));
+
+  if (rows.length === 0) return;
+
+  const { error } = await supabase
+    .from('answers')
+    .upsert(rows, { onConflict: 'question_id,user_id', ignoreDuplicates: false });
+  if (error) throw error;
 }
 
-export async function saveAnswerDraft(questionId: string, value: string) {
+export async function submitNosing(
+  blindId: string,
+  sampleId: string,
+  values: Record<string, string | null>,
+): Promise<{ redirectTo: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
 
-  // Upsert by (question_id, user_id) so this works even before initAnswers
-  // has resolved and returned IDs to the client.
-  await supabase
-    .from('answers')
-    .upsert(
-      { question_id: questionId, user_id: user.id, value, submitted_at: null },
-      { onConflict: 'question_id,user_id', ignoreDuplicates: false }
-    )
-    .eq('user_id', user.id)
-    .is('submitted_at', null);
-}
-
-export async function submitNosing(blindId: string, sampleId: string): Promise<{ redirectTo: string }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
+  await saveAnswerValues(supabase, user.id, values);
 
   const { error } = await supabase.rpc('lock_and_submit_nosing', {
     p_sample_id: sampleId,
@@ -99,10 +104,12 @@ export async function submitNosing(blindId: string, sampleId: string): Promise<{
     : `/blinds/${blindId}` };
 }
 
-export async function submitSample(blindId: string, sampleId: string) {
+export async function submitSample(blindId: string, sampleId: string, values: Record<string, string | null>) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  await saveAnswerValues(supabase, user.id, values);
 
   const { error } = await supabase.rpc('lock_and_reveal_sample', {
     p_sample_id: sampleId,

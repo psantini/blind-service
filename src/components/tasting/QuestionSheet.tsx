@@ -1,14 +1,45 @@
 'use client';
 
-import { useState, useEffect, useTransition, useRef } from 'react';
+import { useState, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { saveAnswerDraft, submitSample, submitNosing, initAnswers } from '@/app/blinds/[blindId]/taste/[sampleId]/actions';
+import { submitSample, submitNosing } from '@/app/blinds/[blindId]/taste/[sampleId]/actions';
 import { Button } from '@/components/ui/Button';
 import { FreeTextQuestion } from './FreeTextQuestion';
 import { NumericQuestion } from './NumericQuestion';
 import { DropdownQuestion } from './DropdownQuestion';
 import { YesNoQuestion } from './YesNoQuestion';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
+
+// Drafts live in the browser until submit, so typing makes no server calls.
+// Keyed by user so a shared device never shows one person's draft to another.
+function draftKey(userId: string, sampleId: string, phase: string) {
+  return `draft:${userId}:${sampleId}:${phase}`;
+}
+
+function readDraft(key: string): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key: string, values: Record<string, string>) {
+  try {
+    localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // Storage unavailable (private mode, quota) — the sheet still works
+  }
+}
+
+function clearDraft(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore — see writeDraft
+  }
+}
 
 interface Question {
   id: string;
@@ -30,6 +61,7 @@ interface ExistingAnswer {
 }
 
 interface QuestionSheetProps {
+  userId: string;
   blindId: string;
   sampleId: string;
   sampleLabel: string;
@@ -41,6 +73,7 @@ interface QuestionSheetProps {
 }
 
 export function QuestionSheet({
+  userId,
   blindId,
   sampleId,
   sampleLabel,
@@ -65,49 +98,49 @@ export function QuestionSheet({
     }
     return init;
   });
-  const [answerIds] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    existingAnswers.forEach(a => { init[a.question_id] = a.id; });
-    return init;
-  });
-  const initialized = useRef(false);
+  const storageKey = draftKey(userId, sampleId, phase);
 
-  // Init answer rows exactly once, outside render via useEffect
+  // Restore after mount: localStorage isn't available during the server render
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-    const missingIds = questions.map(q => q.id).filter(id => !answerIds[id]);
-    if (missingIds.length > 0) {
-      initAnswers(missingIds).catch(console.error);
-    }
-  // answerIds intentionally omitted — snapshot at mount only
+    const draft = readDraft(storageKey);
+    if (!draft) return;
+    const questionIds = new Set(questions.map(q => q.id));
+    const restored = Object.fromEntries(
+      Object.entries(draft).filter(([qId, v]) => questionIds.has(qId) && typeof v === 'string')
+    );
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setValues(prev => ({ ...prev, ...restored }));
+  // questions are fixed for the life of the sheet
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [storageKey]);
 
   const finishedQuestion = questions.find(q => q.attribute.name === 'finished');
   const finishTypeQuestion = questions.find(q => q.attribute.name === 'finish_type');
   const finishedValue = finishedQuestion ? (values[finishedQuestion.id] ?? 'no') : null;
 
   function handleChange(questionId: string, value: string) {
-    setValues(prev => ({ ...prev, [questionId]: value }));
-    saveAnswerDraft(questionId, value).catch(console.error);
+    setValues(prev => {
+      const next = { ...prev, [questionId]: value };
+      writeDraft(storageKey, next);
+      return next;
+    });
   }
 
   function handleSubmit() {
+    // Every question is sent — unanswered ones as null — so each gets a
+    // submitted answer row. Includes defaults never touched (boolean 'no').
+    const finalValues = Object.fromEntries(
+      questions.map(q => [q.id, values[q.id] ?? null])
+    );
+
     startTransition(async () => {
-      // Flush all local state to DB before the RPC runs — this catches values
-      // that were pre-populated in state (e.g. boolean default 'no') but never
-      // explicitly saved via handleChange.
-      await Promise.all(
-        questions
-          .filter(q => values[q.id] !== undefined)
-          .map(q => saveAnswerDraft(q.id, values[q.id]))
-      );
       if (phase === 'nose') {
-        const result = await submitNosing(blindId, sampleId);
+        const result = await submitNosing(blindId, sampleId, finalValues);
+        clearDraft(storageKey);
         router.push(result.redirectTo);
       } else {
-        await submitSample(blindId, sampleId);
+        await submitSample(blindId, sampleId, finalValues);
+        clearDraft(storageKey);
       }
     });
   }

@@ -36,17 +36,6 @@ interface HostDashboardProps {
     taste: number;
     pending: number;
   }>;
-  allAnswers: Array<{
-    user_id: string;
-    question_id: string;
-    value: string | null;
-    points_earned: number | null;
-    fuzzy_flagged: boolean;
-    host_approved: boolean | null;
-    question: {
-      attribute: { name: string; value: string; sample_id: string } | null;
-    } | null;
-  }>;
   fuzzyAnswers: Array<{
     id: string;
     value: string;

@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { rescoreSample } from '@/lib/scoring';
+import { blankFieldLabels } from '@/lib/sampleFields';
 
 export interface AttributeInput {
   name: string;
@@ -22,10 +23,18 @@ export async function saveSample(
     bottleImageUrl?: string | null;
     attributes: AttributeInput[];
   }
-) {
+): Promise<{ id: string } | { error: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  // Drafts may be saved incomplete; once the blind is live, tasters would see
+  // the blank field as an unwinnable question
+  const { data: blind } = await supabase.from('blinds').select('status').eq('id', blindId).single();
+  const blankFields = blankFieldLabels(data.attributes);
+  if (blind?.status === 'active' && blankFields.length > 0) {
+    return { error: `Fill in or remove: ${blankFields.join(', ')}` };
+  }
 
   if (sampleId) {
     // Update sample metadata
@@ -168,7 +177,7 @@ export async function saveSample(
     .maybeSingle();
   if (adventRow) revalidatePath(`/advent/${adventRow.id}`);
 
-  return sampleId;
+  return { id: sampleId };
 }
 
 export async function deleteSample(blindId: string, sampleId: string) {
@@ -177,10 +186,24 @@ export async function deleteSample(blindId: string, sampleId: string) {
   revalidatePath(`/blinds/${blindId}/host/setup`);
 }
 
-export async function activateBlind(blindId: string): Promise<{ redirectTo: string }> {
+export async function activateBlind(blindId: string): Promise<{ redirectTo: string } | { error: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  const { data: samples } = await supabase
+    .from('samples')
+    .select('label, attributes(name, value, scoring_type)')
+    .eq('blind_id', blindId)
+    .order('display_order');
+
+  const blankFields = (samples ?? []).flatMap(s =>
+    blankFieldLabels(s.attributes.map(a => ({ name: a.name, value: a.value, scoringType: a.scoring_type ?? 'exact' })))
+      .map(label => `${label} (Sample ${s.label})`)
+  );
+  if (blankFields.length > 0) {
+    return { error: `Fill in or remove: ${blankFields.join(', ')}` };
+  }
 
   await supabase
     .from('blinds')

@@ -9,6 +9,7 @@ import Image from 'next/image';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 import { SampleData, AttributeData } from './SampleSetupForm';
 import { createClient } from '@/lib/supabase/client';
+import { fieldPlaceholder } from '@/lib/sampleFields';
 
 interface SampleFormProps {
   blindId: string;
@@ -273,7 +274,7 @@ export function SampleForm({ blindId, sample, nosingEnabled, onChange, onSave, o
                       type={attr.inputType === 'numeric' ? 'number' : 'text'}
                       value={attr.value}
                       onChange={(e) => updateAttr(attrIdx, { value: e.target.value })}
-                      placeholder={attr.inputType === 'numeric' ? '0' : 'Enter value'}
+                      placeholder={fieldPlaceholder(attr.name, attr.inputType)}
                     />
                   )}
 

@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { blankFieldLabels } from '@/lib/sampleFields';
+import { missingFieldLabels } from '@/lib/sampleFields';
 
 const ALL_LETTERS = Array.from({ length: 24 }, (_, i) => String.fromCharCode(65 + i));
 
@@ -52,7 +52,7 @@ export async function submitContributorBottles(params: {
     throw new Error(`Expected ${manifestRow.bottles_expected} bottles, got ${bottles.length}`);
   }
   const blankFields = bottles.flatMap((b, bi) =>
-    blankFieldLabels(b.fields).map(label => `${label} (Bottle ${bi + 1})`)
+    missingFieldLabels(b.fields).map(label => `${label} (Bottle ${bi + 1})`)
   );
   if (blankFields.length > 0) {
     return { error: `Fill in or remove: ${blankFields.join(', ')}` };

@@ -8,7 +8,7 @@ import { saveSample, deleteSample, activateBlind } from '@/app/blinds/[blindId]/
 import { DEFAULT_AGE_BRACKETS, DEFAULT_PROOF_BRACKETS } from '@/lib/constants/defaultBrackets';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 import { BlindStatus } from '@/types';
-import { blankFieldLabels } from '@/lib/sampleFields';
+import { missingFieldLabels } from '@/lib/sampleFields';
 
 export interface SampleData {
   id: string | null;
@@ -128,7 +128,7 @@ export function SampleSetupForm({
     }];
   });
 
-  const blankFieldsBySample = samples.map(s => blankFieldLabels(s.attributes));
+  const blankFieldsBySample = samples.map(s => missingFieldLabels(s.attributes));
   const blankFields = samples.flatMap((s, i) =>
     blankFieldsBySample[i]!.map(label => `${label} (Sample ${s.label})`)
   );

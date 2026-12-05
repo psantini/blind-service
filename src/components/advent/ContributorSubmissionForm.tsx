@@ -8,7 +8,7 @@ import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 import { createClient } from '@/lib/supabase/client';
 import Image from 'next/image';
 import { submitContributorBottles } from '@/app/advent/[adventId]/join/actions';
-import { blankFieldLabels, fieldLabel } from '@/lib/sampleFields';
+import { missingFieldLabels, fieldLabel, fieldPlaceholder } from '@/lib/sampleFields';
 
 interface AdventAttributeTemplate {
   name: string;
@@ -81,7 +81,7 @@ export function ContributorSubmissionForm({
   const allPhotosUploaded = bottles.every(b => b.photoUrl !== null);
   const anyUploading = bottles.some(b => b.isUploading);
   const blankFields = bottles.flatMap((b, bi) =>
-    blankFieldLabels(b.fields.filter(f => !f.removed)).map(label => `${label} (Bottle ${bi + 1})`)
+    missingFieldLabels(b.fields.filter(f => !f.removed)).map(label => `${label} (Bottle ${bi + 1})`)
   );
   const canSubmit = allPhotosUploaded && !anyUploading && blankFields.length === 0 && !isPending;
 
@@ -284,7 +284,7 @@ export function ContributorSubmissionForm({
                       type="number"
                       value={field.value}
                       onChange={e => handleFieldChange(bi, fi, e.target.value)}
-                      placeholder="0"
+                      placeholder={fieldPlaceholder(field.name, field.inputType)}
                       step="0.1"
                       min="0"
                     />

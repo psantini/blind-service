@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { rescoreSample } from '@/lib/scoring';
-import { blankFieldLabels } from '@/lib/sampleFields';
+import { missingFieldLabels } from '@/lib/sampleFields';
 
 export interface AttributeInput {
   name: string;
@@ -31,7 +31,7 @@ export async function saveSample(
   // Drafts may be saved incomplete; once the blind is live, tasters would see
   // the blank field as an unwinnable question
   const { data: blind } = await supabase.from('blinds').select('status').eq('id', blindId).single();
-  const blankFields = blankFieldLabels(data.attributes);
+  const blankFields = missingFieldLabels(data.attributes);
   if (blind?.status === 'active' && blankFields.length > 0) {
     return { error: `Fill in or remove: ${blankFields.join(', ')}` };
   }
@@ -193,12 +193,12 @@ export async function activateBlind(blindId: string): Promise<{ redirectTo: stri
 
   const { data: samples } = await supabase
     .from('samples')
-    .select('label, attributes(name, value, scoring_type)')
+    .select('label, attributes(name, value, input_type, scoring_type)')
     .eq('blind_id', blindId)
     .order('display_order');
 
   const blankFields = (samples ?? []).flatMap(s =>
-    blankFieldLabels(s.attributes.map(a => ({ name: a.name, value: a.value, scoringType: a.scoring_type ?? 'exact' })))
+    missingFieldLabels(s.attributes.map(a => ({ name: a.name, value: a.value, inputType: a.input_type, scoringType: a.scoring_type ?? 'exact' })))
       .map(label => `${label} (Sample ${s.label})`)
   );
   if (blankFields.length > 0) {

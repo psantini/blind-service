@@ -8,6 +8,7 @@ import { saveSample, deleteSample, activateBlind } from '@/app/blinds/[blindId]/
 import { DEFAULT_AGE_BRACKETS, DEFAULT_PROOF_BRACKETS } from '@/lib/constants/defaultBrackets';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 import { BlindStatus } from '@/types';
+import { missingFieldLabels } from '@/lib/sampleFields';
 
 export interface SampleData {
   id: string | null;
@@ -127,6 +128,13 @@ export function SampleSetupForm({
     }];
   });
 
+  const blankFieldsBySample = samples.map(s => missingFieldLabels(s.attributes));
+  const blankFields = samples.flatMap((s, i) =>
+    blankFieldsBySample[i]!.map(label => `${label} (Sample ${s.label})`)
+  );
+  // Incomplete drafts can be saved until the blind is live
+  const isLive = blindStatus === 'active';
+
   function addSample() {
     setSamples(prev => [
       ...prev,
@@ -151,14 +159,19 @@ export function SampleSetupForm({
 
   function handleSaveSample(index: number) {
     const sample = samples[index];
+    setSaveError(null);
     startTransition(async () => {
-      const id = await saveSample(blindId, sample.id, {
+      const result = await saveSample(blindId, sample.id, {
         label: sample.label,
         displayOrder: sample.displayOrder,
         bottleImageUrl: sample.bottleImageUrl,
         attributes: sample.attributes,
       });
-      setSamples(prev => prev.map((s, i) => i === index ? { ...s, id } : s));
+      if ('error' in result) {
+        setSaveError(result.error);
+        return;
+      }
+      setSamples(prev => prev.map((s, i) => i === index ? { ...s, id: result.id } : s));
     });
   }
 
@@ -183,13 +196,17 @@ export function SampleSetupForm({
       try {
         for (let i = 0; i < samples.length; i++) {
           const sample = samples[i]!;
-          const id = await saveSample(blindId, sample.id, {
+          const result = await saveSample(blindId, sample.id, {
             label: sample.label,
             displayOrder: sample.displayOrder,
             bottleImageUrl: sample.bottleImageUrl,
             attributes: sample.attributes,
           });
-          setSamples(prev => prev.map((s, j) => j === i ? { ...s, id } : s));
+          if ('error' in result) {
+            setSaveError(`Sample ${sample.label}: ${result.error}`);
+            return;
+          }
+          setSamples(prev => prev.map((s, j) => j === i ? { ...s, id: result.id } : s));
         }
       } catch (err: unknown) {
         setSaveError(err instanceof Error ? err.message : 'Failed to save — please try again');
@@ -198,11 +215,14 @@ export function SampleSetupForm({
   }
 
   function handleActivate() {
+    setSaveError(null);
     startTransition(async () => {
       const result = await activateBlind(blindId);
-      if (result?.redirectTo) {
-        router.push(result.redirectTo);
+      if ('error' in result) {
+        setSaveError(result.error);
+        return;
       }
+      router.push(result.redirectTo);
     });
   }
 
@@ -237,6 +257,7 @@ export function SampleSetupForm({
                   onSave={() => handleSaveSample(index)}
                   onDelete={bonusMode || samples.length > 1 ? () => handleDeleteSample(index) : undefined}
                   isSaving={isPending}
+                  saveBlockedBy={isLive ? blankFieldsBySample[index]! : []}
                 />
               </div>
             )}
@@ -253,11 +274,16 @@ export function SampleSetupForm({
       </button>
 
       {saveError && <p className="text-sm text-red-400 mb-3">{saveError}</p>}
+      {blankFields.length > 0 && (
+        <p className="text-xs text-amber mb-3">
+          Fill in or remove before {isLive ? 'saving' : 'activating'}: {blankFields.join(', ')}
+        </p>
+      )}
       <div className="flex justify-between items-center">
-        <Button variant="secondary" onClick={handleSaveAll} disabled={isPending}>
+        <Button variant="secondary" onClick={handleSaveAll} disabled={isPending || (isLive && blankFields.length > 0)}>
           Save draft
         </Button>
-        <Button onClick={handleActivate} disabled={isPending || blindStatus === 'active'}>
+        <Button onClick={handleActivate} disabled={isPending || isLive || blankFields.length > 0}>
           {blindStatus === 'active' ? 'Blind is active' : 'Activate blind →'}
         </Button>
       </div>

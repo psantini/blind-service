@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllRows } from '@/lib/supabase/fetchAllRows';
 import { redirect } from 'next/navigation';
 import { DestructiveButton } from '@/components/admin/DestructiveButton';
 import { Leaderboard } from '@/components/leaderboard/Leaderboard';
@@ -59,11 +60,12 @@ export default async function AdminBlindPage({
   const questionIds = (questionRows ?? []).map((q: any) => q.id);
 
   const { data: answers } = questionIds.length > 0
-    ? await adminClient
+    ? await fetchAllRows(() => adminClient
         .from('answers')
         .select('user_id, question_id, points_earned, fuzzy_flagged, host_approved, profile:profiles!user_id(id, discord_username, discord_avatar_url)')
         .in('question_id', questionIds)
         .not('submitted_at', 'is', null)
+        .order('id'))
     : { data: [] };
 
   const questionRoundMap = Object.fromEntries(

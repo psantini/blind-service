@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllRows } from '@/lib/supabase/fetchAllRows';
 
 export interface AdventStanding {
   userId: string;
@@ -14,6 +15,9 @@ export interface AdventStanding {
  * Uses the admin client because answers RLS hides other members' answers on
  * samples the viewer hasn't revealed yet. Only aggregate numbers are returned,
  * so no answers or correct values reach the client.
+ *
+ * Answers and reveals are paged: a whole calendar easily exceeds Supabase's
+ * 1000-row cap, which would silently drop rows and undercount.
  */
 export async function getAdventStandings(
   members: Array<{ user_id: string; profile: { discord_username: string } | null }>,
@@ -33,7 +37,7 @@ export async function getAdventStandings(
     const adminClient = createAdminClient();
 
     const [{ data: reveals }, { data: attributeRows }] = await Promise.all([
-      adminClient.from('sample_reveals').select('user_id').in('sample_id', sampleIds),
+      fetchAllRows(() => adminClient.from('sample_reveals').select('user_id').in('sample_id', sampleIds).order('id')),
       adminClient.from('attributes').select('id').in('sample_id', sampleIds),
     ]);
 
@@ -49,11 +53,12 @@ export async function getAdventStandings(
 
     const questionIds = (questionRows ?? []).map(q => q.id);
     const { data: answers } = questionIds.length > 0
-      ? await adminClient
+      ? await fetchAllRows(() => adminClient
           .from('answers')
           .select('user_id, points_earned, fuzzy_flagged, host_approved')
           .in('question_id', questionIds)
           .not('submitted_at', 'is', null)
+          .order('id'))
       : { data: [] };
 
     for (const answer of answers ?? []) {

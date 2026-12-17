@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from '@/lib/supabase/server';
+import { fetchAllRows } from '@/lib/supabase/fetchAllRows';
 import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { HostDashboard } from '@/components/blind/HostDashboard';
@@ -96,8 +97,9 @@ export default async function HostDashboardPage({
   // All submitted answers across all samples — used server-side for accurate
   // live standings. Never pass this to the client: it includes guesses and
   // correct values for advent days the host hasn't revealed.
+  // Paged: a whole advent calendar easily exceeds Supabase's 1000-row cap.
   const { data: allAnswers } = qIds.length > 0
-    ? await supabase
+    ? await fetchAllRows(() => supabase
         .from('answers')
         .select(`
           id, user_id, question_id, points_earned, fuzzy_flagged, host_approved, value,
@@ -108,6 +110,7 @@ export default async function HostDashboardPage({
         `)
         .in('question_id', qIds)
         .not('submitted_at', 'is', null)
+        .order('id'))
     : { data: [] };
 
   // Fuzzy review: only for samples the host has revealed

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from '@/lib/supabase/server';
+import { fetchAllRows } from '@/lib/supabase/fetchAllRows';
 import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { Leaderboard } from '@/components/leaderboard/Leaderboard';
@@ -51,8 +52,9 @@ export default async function LeaderboardPage({
 
   const questionIds = questionRows?.map((q: any) => q.id) ?? [];
 
+  // Paged: a whole advent calendar easily exceeds Supabase's 1000-row cap.
   const { data: answers } = questionIds.length > 0
-    ? await supabase
+    ? await fetchAllRows(() => supabase
         .from('answers')
         .select(`
           id, user_id, question_id, value, points_earned, fuzzy_flagged, host_approved,
@@ -61,6 +63,7 @@ export default async function LeaderboardPage({
         `)
         .in('question_id', questionIds)
         .not('submitted_at', 'is', null)
+        .order('id'))
     : { data: [] };
 
   // Compute scores per user

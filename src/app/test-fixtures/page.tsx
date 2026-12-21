@@ -294,6 +294,16 @@ const LEADERBOARD_ENTRIES = [
             />
           </div>
           <div>
+            <p className="text-xs text-[#999] mb-3">Advent, finished day — open by default (viewing Day 3)</p>
+            <SampleProgressSummary
+              defaultOpen
+              blindId="fixture"
+              samples={ADVENT_SAMPLES}
+              viewingSampleId="ad3"
+              revealedSampleIds={ADVENT_DONE}
+            />
+          </div>
+          <div>
             <p className="text-xs text-[#999] mb-3">Answering screen, one row of samples — no collapse</p>
             <SampleProgressSummary
               blindId="fixture"

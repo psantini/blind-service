@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { QuestionSheet } from '@/components/tasting/QuestionSheet';
 import { RevealCard } from '@/components/blind/RevealCard';
-import { SampleProgressGrid, SampleProgressSummary } from '@/components/tasting/SampleProgressGrid';
+import { SampleProgressSummary } from '@/components/tasting/SampleProgressGrid';
 
 export default async function TastingPage({
   params,
@@ -140,7 +140,8 @@ export default async function TastingPage({
         <Nav profile={profile} backHref={`/blinds/${blindId}`} backLabel="Lobby" />
         <div className="max-w-2xl mx-auto px-4 py-6">
           <div className="mb-6">
-            <SampleProgressGrid
+            <SampleProgressSummary
+              defaultOpen
               blindId={blindId}
               samples={sortedSamples}
               viewingSampleId={sampleId}

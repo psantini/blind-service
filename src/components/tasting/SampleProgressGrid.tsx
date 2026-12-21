@@ -174,12 +174,13 @@ export function SampleProgressGrid({
 }
 
 /**
- * Collapsed progress for the answering screen: one summary line and a thin bar,
- * so the questions stay at the top. Tapping it opens the full grid.
- * Only collapses when the grid would wrap past one row; a single row is shown as is.
+ * Collapsible progress for the tasting screens: one summary line and a thin bar
+ * that opens to the full grid. Closed by default on the answering screen so the
+ * questions stay at the top; open by default on a day you've finished.
+ * Only collapsible when the grid would wrap past one row; a single row is shown as is.
  * Uses <details>, so it needs no client JS and works with keyboard and screen readers.
  */
-export function SampleProgressSummary(props: SampleProgressGridProps) {
+export function SampleProgressSummary({ defaultOpen = false, ...props }: SampleProgressGridProps & { defaultOpen?: boolean }) {
   const { samples, revealedSampleIds, viewingSampleId, columns = DEFAULT_COLUMNS } = props;
   if (samples.length <= columns) return <SampleProgressGrid {...props} />;
 
@@ -190,7 +191,8 @@ export function SampleProgressSummary(props: SampleProgressGridProps) {
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
 
   return (
-    <details className="group rounded-lg border border-[#2A2A2A] bg-[#111]">
+    // Keyed by day so each day starts in its default state rather than keeping the last day's
+    <details key={viewingSampleId ?? undefined} open={defaultOpen} className="group rounded-lg border border-[#2A2A2A] bg-[#111]">
       <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none px-3 py-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-amber">
         <span className="flex items-center justify-between gap-3 text-sm">
           <span className="min-w-0 truncate">

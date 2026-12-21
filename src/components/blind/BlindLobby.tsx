@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { joinBlind } from '@/app/blinds/[blindId]/actions';
 import { BlindStatus } from '@/types';
 import { AdventStandings } from '@/components/advent/AdventStandings';
+import { SampleProgressGrid } from '@/components/tasting/SampleProgressGrid';
 import type { AdventStanding } from '@/lib/adventStandings';
 
 interface Member {
@@ -29,6 +30,7 @@ interface BlindLobbyProps {
     name: string;
     status: BlindStatus;
     nosing_enabled: boolean;
+    round_order?: string | null;
     host_id: string;
     host: { id: string; discord_username: string } | null;
     blind_members: Member[];
@@ -158,36 +160,16 @@ export function BlindLobby({ blind, currentUserId, isHost, isAdventBlind = false
             <p className="text-xs font-semibold text-[#666] uppercase tracking-wider">Your progress</p>
             <p className="text-xs text-[#999]">{revealedSampleIds.size} of {samples.length} revealed</p>
           </div>
-          <div className="flex gap-2 flex-wrap">
-            {samples.map(s => {
-              const isRevealed = revealedSampleIds.has(s.id);
-              const isNosed = nosedSampleIds.has(s.id) && !isRevealed;
-
-              const circle = (
-                <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold border-2 overflow-hidden transition-colors ${
-                    isRevealed
-                      ? 'bg-amber border-amber text-black'
-                      : isNosed
-                      ? 'border-amber text-parchment'
-                      : 'bg-[#EDE7D5] border-[#E5DDD0] text-[#0D0D0D]'
-                  }`}
-                  style={isNosed ? { background: 'linear-gradient(to bottom, #C9973F 50%, #0D0D0D 50%)' } : undefined}
-                >
-                  {isRevealed ? '✓' : s.label}
-                </div>
-              );
-
-              if (isRevealed) {
-                return (
-                  <Link key={s.id} href={`/blinds/${blind.id}/taste/${s.id}`} title={`Review Sample ${s.label}`}>
-                    {circle}
-                  </Link>
-                );
-              }
-              return <div key={s.id}>{circle}</div>;
-            })}
-          </div>
+          <SampleProgressGrid
+            blindId={blind.id}
+            samples={samples}
+            revealedSampleIds={revealedSampleIds}
+            nosedSampleIds={nosedSampleIds}
+            nosingEnabled={blind.nosing_enabled}
+            allNoseFirst={blind.round_order === 'all_nose_first'}
+            linkCurrent={blind.status === 'active'}
+            tone="light"
+          />
         </div>
       )}
 

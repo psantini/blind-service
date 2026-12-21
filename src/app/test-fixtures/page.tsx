@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Leaderboard } from '@/components/leaderboard/Leaderboard';
 import { SampleBreakdown } from '@/components/leaderboard/SampleBreakdown';
 import { FuzzyReviewPanel } from '@/components/scoring/FuzzyReviewPanel';
-import { FlightProgressBar } from '@/components/tasting/FlightProgressBar';
+import { SampleProgressGrid, SampleProgressSummary } from '@/components/tasting/SampleProgressGrid';
 import { BlindCard } from '@/components/blind/BlindCard';
 import { AdventStandings } from '@/components/advent/AdventStandings';
 import { FixtureInputs } from './FixtureInputs';
@@ -119,6 +119,8 @@ const LEADERBOARD_ENTRIES = [
     { id: 'fs3', label: 'C', display_order: 2 },
     { id: 'fs4', label: 'D', display_order: 3 },
   ];
+  const ADVENT_SAMPLES = Array.from({ length: 24 }, (_, i) => ({ id: `ad${i + 1}`, label: `Day ${i + 1}`, display_order: i + 1 }));
+  const ADVENT_DONE = new Set(ADVENT_SAMPLES.slice(0, 7).map(s => s.id));
 
   // ── Blind card mock data ──────────────────────────────────────────────────
   const BLIND_MEMBERS = [
@@ -242,34 +244,81 @@ const LEADERBOARD_ENTRIES = [
       {/* ── Flight Progress Bar ────────────────────────────────────────── */}
 
       <section id="section-flight-progress">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-smoke mb-4">Flight Progress Bar</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-smoke mb-4">Sample Progress Grid</h2>
         <div className="space-y-8 max-w-md">
           <div>
-            <p className="text-xs text-[#999] mb-3">Taste only — 2 done, 1 current, 1 locked</p>
-            <FlightProgressBar
+            <p className="text-xs text-[#999] mb-3">Taste only — 2 done, 1 current (viewing), 1 locked</p>
+            <SampleProgressGrid
+              blindId="fixture"
               samples={FLIGHT_SAMPLES}
-              currentSampleId="fs3"
+              viewingSampleId="fs3"
               revealedSampleIds={new Set(['fs1', 'fs2'])}
-              nosingEnabled={false}
             />
           </div>
           <div>
-            <p className="text-xs text-[#999] mb-3">Nose + Taste — 1 done, 1 nosed, 1 current, 1 locked</p>
-            <FlightProgressBar
+            <p className="text-xs text-[#999] mb-3">Nose + Taste — 1 done, 1 nosed (current), 2 locked</p>
+            <SampleProgressGrid
+              blindId="fixture"
               samples={FLIGHT_SAMPLES}
-              currentSampleId="fs3"
+              viewingSampleId="fs2"
               revealedSampleIds={new Set(['fs1'])}
               nosedSampleIds={new Set(['fs2'])}
-              nosingEnabled={true}
+              nosingEnabled
             />
           </div>
           <div>
             <p className="text-xs text-[#999] mb-3">All complete</p>
-            <FlightProgressBar
+            <SampleProgressGrid
+              blindId="fixture"
               samples={FLIGHT_SAMPLES}
-              currentSampleId="fs4"
+              viewingSampleId="fs4"
               revealedSampleIds={new Set(['fs1', 'fs2', 'fs3', 'fs4'])}
-              nosingEnabled={false}
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#999] mb-3">Advent — 7 done, viewing Day 3, current Day 8</p>
+            <SampleProgressGrid
+              blindId="fixture"
+              samples={ADVENT_SAMPLES}
+              viewingSampleId="ad3"
+              revealedSampleIds={ADVENT_DONE}
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#999] mb-3">Advent, answering screen — collapsed summary (Day 8)</p>
+            <SampleProgressSummary
+              blindId="fixture"
+              samples={ADVENT_SAMPLES}
+              viewingSampleId="ad8"
+              revealedSampleIds={ADVENT_DONE}
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#999] mb-3">Advent, finished day — open by default (viewing Day 3)</p>
+            <SampleProgressSummary
+              defaultOpen
+              blindId="fixture"
+              samples={ADVENT_SAMPLES}
+              viewingSampleId="ad3"
+              revealedSampleIds={ADVENT_DONE}
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#999] mb-3">Answering screen, one row of samples — no collapse</p>
+            <SampleProgressSummary
+              blindId="fixture"
+              samples={FLIGHT_SAMPLES}
+              viewingSampleId="fs3"
+              revealedSampleIds={new Set(['fs1', 'fs2'])}
+            />
+          </div>
+          <div className="bg-cream rounded-xl p-5">
+            <p className="text-xs text-[#999] mb-3">Advent, lobby (light)</p>
+            <SampleProgressGrid
+              blindId="fixture"
+              samples={ADVENT_SAMPLES}
+              revealedSampleIds={ADVENT_DONE}
+              tone="light"
             />
           </div>
         </div>

@@ -72,10 +72,10 @@ test.describe('UI component fixtures', () => {
     await expect(page.locator('#section-fuzzy-review-empty')).toHaveScreenshot('fuzzy-review-empty.png');
   });
 
-  // ── Flight Progress Bar ─────────────────────────────────────────────────
+  // ── Sample Progress Grid ────────────────────────────────────────────────
 
-  test('FlightProgressBar — all variants', async ({ page }) => {
-    await expect(page.locator('#section-flight-progress')).toHaveScreenshot('flight-progress.png');
+  test('SampleProgressGrid — all variants', async ({ page }) => {
+    await expect(page.locator('#section-flight-progress')).toHaveScreenshot('sample-progress.png');
   });
 
   // ── Blind Card ──────────────────────────────────────────────────────────

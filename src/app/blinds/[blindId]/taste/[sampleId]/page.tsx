@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { QuestionSheet } from '@/components/tasting/QuestionSheet';
 import { RevealCard } from '@/components/blind/RevealCard';
-import { FlightProgressBar } from '@/components/tasting/FlightProgressBar';
+import { SampleProgressGrid } from '@/components/tasting/SampleProgressGrid';
 
 export default async function TastingPage({
   params,
@@ -139,13 +139,17 @@ export default async function TastingPage({
       <div className="min-h-screen">
         <Nav profile={profile} backHref={`/blinds/${blindId}`} backLabel="Lobby" />
         <div className="max-w-2xl mx-auto px-4 py-6">
-          <FlightProgressBar
-            samples={sortedSamples}
-            currentSampleId={sampleId}
-            revealedSampleIds={revealedSampleIds}
-            nosedSampleIds={nosedSampleIds}
-            nosingEnabled={blind.nosing_enabled}
-          />
+          <div className="mb-6">
+            <SampleProgressGrid
+              blindId={blindId}
+              samples={sortedSamples}
+              viewingSampleId={sampleId}
+              revealedSampleIds={revealedSampleIds}
+              nosedSampleIds={nosedSampleIds}
+              nosingEnabled={blind.nosing_enabled}
+              allNoseFirst={blind.round_order === 'all_nose_first'}
+            />
+          </div>
           <RevealCard
             blindId={blindId}
             sample={sample}
@@ -222,13 +226,17 @@ export default async function TastingPage({
       <Nav profile={profile} backHref={`/blinds/${blindId}`} backLabel="Lobby" />
       <div className="max-w-xl mx-auto px-4 py-6">
         <p className="text-xs text-muted mb-3">{blind.name}</p>
-        <FlightProgressBar
-          samples={sortedSamples}
-          currentSampleId={sampleId}
-          revealedSampleIds={revealedSampleIds}
-          nosedSampleIds={nosedSampleIds}
-          nosingEnabled={blind.nosing_enabled}
-        />
+        <div className="mb-6">
+          <SampleProgressGrid
+            blindId={blindId}
+            samples={sortedSamples}
+            viewingSampleId={sampleId}
+            revealedSampleIds={revealedSampleIds}
+            nosedSampleIds={nosedSampleIds}
+            nosingEnabled={blind.nosing_enabled}
+            allNoseFirst={blind.round_order === 'all_nose_first'}
+          />
+        </div>
         <div className="mb-4">
           {blind.nosing_enabled && (
             <div className="flex justify-center mb-2">

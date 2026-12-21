@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { BlindLobby } from '@/components/blind/BlindLobby';
 import { getAdventStandings } from '@/lib/adventStandings';
+import { findCurrentSampleId } from '@/components/tasting/SampleProgressGrid';
 
 export default async function BlindLobbyPage({
   params,
@@ -92,12 +93,12 @@ export default async function BlindLobbyPage({
     const revealedIds = new Set((reveals ?? []).map((r: any) => r.sample_id as string));
     const nosedIds = new Set((nosings ?? []).map((n: any) => n.sample_id as string));
 
-    if (blind.nosing_enabled && blind.round_order === 'all_nose_first') {
-      const firstUnnosed = sortedSamples.find((s: any) => !nosedIds.has(s.id));
-      nextSampleId = firstUnnosed?.id ?? sortedSamples.find((s: any) => !revealedIds.has(s.id))?.id ?? null;
-    } else {
-      nextSampleId = sortedSamples.find((s: any) => !revealedIds.has(s.id))?.id ?? null;
-    }
+    nextSampleId = findCurrentSampleId(
+      sortedSamples,
+      revealedIds,
+      nosedIds,
+      blind.nosing_enabled && blind.round_order === 'all_nose_first',
+    );
 
     return (
       <div className="min-h-screen">

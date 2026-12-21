@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Nav } from '@/components/ui/Nav';
 import { QuestionSheet } from '@/components/tasting/QuestionSheet';
 import { RevealCard } from '@/components/blind/RevealCard';
-import { SampleProgressGrid } from '@/components/tasting/SampleProgressGrid';
+import { SampleProgressGrid, SampleProgressSummary } from '@/components/tasting/SampleProgressGrid';
 
 export default async function TastingPage({
   params,
@@ -227,7 +227,7 @@ export default async function TastingPage({
       <div className="max-w-xl mx-auto px-4 py-6">
         <p className="text-xs text-muted mb-3">{blind.name}</p>
         <div className="mb-6">
-          <SampleProgressGrid
+          <SampleProgressSummary
             blindId={blindId}
             samples={sortedSamples}
             viewingSampleId={sampleId}

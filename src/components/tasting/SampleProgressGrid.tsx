@@ -53,6 +53,8 @@ const TONES = {
   },
 } as const;
 
+const DEFAULT_COLUMNS = 6;
+
 const NOSED_STYLE = { background: 'linear-gradient(to bottom, #C9973F 50%, #0D0D0D 50%)' };
 
 function LockIcon() {
@@ -92,7 +94,7 @@ export function SampleProgressGrid({
   allNoseFirst = false,
   viewingSampleId = null,
   tone = 'dark',
-  columns = 6,
+  columns = DEFAULT_COLUMNS,
   linkCurrent = true,
 }: SampleProgressGridProps) {
   const t = TONES[tone];
@@ -168,5 +170,56 @@ export function SampleProgressGrid({
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * Collapsed progress for the answering screen: one summary line and a thin bar,
+ * so the questions stay at the top. Tapping it opens the full grid.
+ * Only collapses when the grid would wrap past one row; a single row is shown as is.
+ * Uses <details>, so it needs no client JS and works with keyboard and screen readers.
+ */
+export function SampleProgressSummary(props: SampleProgressGridProps) {
+  const { samples, revealedSampleIds, viewingSampleId, columns = DEFAULT_COLUMNS } = props;
+  if (samples.length <= columns) return <SampleProgressGrid {...props} />;
+
+  const total = samples.length;
+  const done = samples.filter(s => revealedSampleIds.has(s.id)).length;
+  const viewing = samples.find(s => s.id === viewingSampleId);
+  const name = viewing ? (/^[A-Za-z]$/.test(viewing.label) ? `Sample ${viewing.label}` : viewing.label) : null;
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+
+  return (
+    <details className="group rounded-lg border border-[#2A2A2A] bg-[#111]">
+      <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none px-3 py-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-amber">
+        <span className="flex items-center justify-between gap-3 text-sm">
+          <span className="min-w-0 truncate">
+            {name && <span className="font-semibold text-amber">{name}</span>}
+            {name && <span className="text-muted"> · </span>}
+            <span className="text-parchment">{done} of {total} done</span>
+          </span>
+          <span className="flex items-center gap-1 text-xs text-muted shrink-0">
+            <span className="group-open:hidden">Show all</span>
+            <span className="hidden group-open:inline">Hide</span>
+            <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" />
+            </svg>
+          </span>
+        </span>
+        <span
+          className="mt-2 block h-1 rounded-full bg-[#2A2A2A] overflow-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          aria-label={`${done} of ${total} done`}
+        >
+          <span className="block h-full bg-amber rounded-full" style={{ width: `${percent}%` }} />
+        </span>
+      </summary>
+      <div className="px-2 pt-1 pb-3">
+        <SampleProgressGrid {...props} />
+      </div>
+    </details>
   );
 }

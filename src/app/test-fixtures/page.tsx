@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Leaderboard } from '@/components/leaderboard/Leaderboard';
 import { SampleBreakdown } from '@/components/leaderboard/SampleBreakdown';
 import { FuzzyReviewPanel } from '@/components/scoring/FuzzyReviewPanel';
-import { SampleProgressGrid } from '@/components/tasting/SampleProgressGrid';
+import { SampleProgressGrid, SampleProgressSummary } from '@/components/tasting/SampleProgressGrid';
 import { BlindCard } from '@/components/blind/BlindCard';
 import { AdventStandings } from '@/components/advent/AdventStandings';
 import { FixtureInputs } from './FixtureInputs';
@@ -282,6 +282,24 @@ const LEADERBOARD_ENTRIES = [
               samples={ADVENT_SAMPLES}
               viewingSampleId="ad3"
               revealedSampleIds={ADVENT_DONE}
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#999] mb-3">Advent, answering screen — collapsed summary (Day 8)</p>
+            <SampleProgressSummary
+              blindId="fixture"
+              samples={ADVENT_SAMPLES}
+              viewingSampleId="ad8"
+              revealedSampleIds={ADVENT_DONE}
+            />
+          </div>
+          <div>
+            <p className="text-xs text-[#999] mb-3">Answering screen, one row of samples — no collapse</p>
+            <SampleProgressSummary
+              blindId="fixture"
+              samples={FLIGHT_SAMPLES}
+              viewingSampleId="fs3"
+              revealedSampleIds={new Set(['fs1', 'fs2'])}
             />
           </div>
           <div className="bg-cream rounded-xl p-5">

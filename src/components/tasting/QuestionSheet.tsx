@@ -213,7 +213,7 @@ export function QuestionSheet({
               <NumericQuestion
                 value={value}
                 onChange={v => handleChange(q.id, v)}
-                placeholder="0"
+                placeholder="Your guess"
               />
             ) : attr.input_type === 'textarea' ? (
               <FreeTextQuestion

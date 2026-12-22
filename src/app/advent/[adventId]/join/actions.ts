@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { missingFieldLabels } from '@/lib/sampleFields';
 
 const ALL_LETTERS = Array.from({ length: 24 }, (_, i) => String.fromCharCode(65 + i));
 
@@ -21,7 +22,7 @@ interface BottleInput {
 export async function submitContributorBottles(params: {
   adventId: string;
   bottles: BottleInput[];
-}): Promise<{ assignments: Array<{ letter: string; photoUrl: string }> }> {
+}): Promise<{ assignments: Array<{ letter: string; photoUrl: string }> } | { error: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/');
@@ -49,6 +50,12 @@ export async function submitContributorBottles(params: {
   if (manifestRow.has_submitted) throw new Error('You have already submitted');
   if (bottles.length !== manifestRow.bottles_expected) {
     throw new Error(`Expected ${manifestRow.bottles_expected} bottles, got ${bottles.length}`);
+  }
+  const blankFields = bottles.flatMap((b, bi) =>
+    missingFieldLabels(b.fields).map(label => `${label} (Bottle ${bi + 1})`)
+  );
+  if (blankFields.length > 0) {
+    return { error: `Fill in or remove: ${blankFields.join(', ')}` };
   }
 
   // Determine remaining available letters

@@ -14,6 +14,10 @@ export function AdventActivateButton({ blindId }: { blindId: string }) {
     startTransition(async () => {
       try {
         const result = await activateBlind(blindId);
+        if ('error' in result) {
+          setError(result.error);
+          return;
+        }
         router.push(result.redirectTo);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Something went wrong');

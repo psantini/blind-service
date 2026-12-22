@@ -9,6 +9,7 @@ import Image from 'next/image';
 import { WHISKEY_TYPES } from '@/lib/constants/whiskeyTypes';
 import { SampleData, AttributeData } from './SampleSetupForm';
 import { createClient } from '@/lib/supabase/client';
+import { fieldPlaceholder } from '@/lib/sampleFields';
 
 interface SampleFormProps {
   blindId: string;
@@ -18,6 +19,7 @@ interface SampleFormProps {
   onSave: () => void;
   onDelete?: () => void;
   isSaving: boolean;
+  saveBlockedBy?: string[];
 }
 
 // Attributes whose scoring TYPE is locked (can't switch exact ↔ bracket)
@@ -88,7 +90,7 @@ function BracketEditor({
   );
 }
 
-export function SampleForm({ blindId, sample, nosingEnabled, onChange, onSave, onDelete, isSaving }: SampleFormProps) {
+export function SampleForm({ blindId, sample, nosingEnabled, onChange, onSave, onDelete, isSaving, saveBlockedBy = [] }: SampleFormProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   function updateAttr(index: number, updates: Partial<AttributeData>) {
@@ -263,6 +265,7 @@ export function SampleForm({ blindId, sample, nosingEnabled, onChange, onSave, o
                   ) : attr.inputType === 'dropdown' ? (
                     <Dropdown
                       value={attr.value}
+                      placeholder="Select type…"
                       options={WHISKEY_TYPES.map(t => ({ value: t, label: t }))}
                       onChange={(e) => updateAttr(attrIdx, { value: e.target.value })}
                     />
@@ -271,7 +274,7 @@ export function SampleForm({ blindId, sample, nosingEnabled, onChange, onSave, o
                       type={attr.inputType === 'numeric' ? 'number' : 'text'}
                       value={attr.value}
                       onChange={(e) => updateAttr(attrIdx, { value: e.target.value })}
-                      placeholder={attr.inputType === 'numeric' ? '0' : 'Enter value'}
+                      placeholder={fieldPlaceholder(attr.name, attr.inputType)}
                     />
                   )}
 
@@ -386,7 +389,7 @@ export function SampleForm({ blindId, sample, nosingEnabled, onChange, onSave, o
           </Button>
         )}
         <div className="ml-auto">
-          <Button size="sm" onClick={onSave} disabled={isSaving}>
+          <Button size="sm" onClick={onSave} disabled={isSaving || saveBlockedBy.length > 0}>
             {isSaving ? 'Saving...' : 'Save sample'}
           </Button>
         </div>

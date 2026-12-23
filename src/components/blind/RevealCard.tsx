@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import Image from 'next/image';
+import { ImageViewer } from '@/components/ui/ImageViewer';
 
 interface Attribute {
   id: string;
@@ -137,12 +137,12 @@ export function RevealCard({
         <div className="flex gap-0">
           {sample.bottle_image_url && (
             <div className="w-40 shrink-0 bg-[#EDE7D5] flex items-center justify-center p-3" style={{ borderRight: '0.5px solid #E5DDD0' }}>
-              <Image
+              <ImageViewer
                 src={sample.bottle_image_url}
-                alt="Bottle"
-                width={200}
-                height={192}
-                className="max-h-48 w-auto object-contain"
+                alt={`Bottle photo, ${/^[A-Za-z]$/.test(sample.label) ? `Sample ${sample.label}` : sample.label}`}
+                thumbWidth={200}
+                thumbHeight={192}
+                thumbClassName="max-h-48 w-auto object-contain"
               />
             </div>
           )}
